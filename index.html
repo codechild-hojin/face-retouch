@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>얼굴 보정 프리셋</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#d63c6b">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 조용하고 다정한 뷰티 도구, 군더더기 없이
+   IDEA: 화장대 거울 — 사진이 거울처럼 가운데, 손잡이로 전후를 가른다
+   PICTURE: 전/후 비교 뷰어 자체가 그림
+   COLOUR and TYPE: 흰 바탕, 진한 잉크, 장미색 포인트, 연분홍 보조 / IBM Plex Sans KR
+   LAYOUT: 위에 사진 고르기, 가운데 큰 비교 뷰어, 아래 썸네일과 강도 조절 */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#141113);--ink:light-dark(#1f1a1c,#f4eef0);--mut:light-dark(#6f6468,#b5a8ad);
+--acc:light-dark(#d93a63,#ff6f92);--sup:light-dark(#fde6ec,#36212a);--line:light-dark(#eadfe2,#3a2c31);--card:light-dark(#fbf6f7,#1d181a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+main{max-width:980px;margin:0 auto;padding:20px max(4vw,16px) 48px}
+h1{font-size:clamp(24px,5vw,34px);line-height:1.1;margin:0 0 4px;font-weight:600}
+.sub{color:var(--mut);margin:0 0 18px;font-size:15px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.btn{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:600;min-height:44px;padding:0 18px;border-radius:999px;cursor:pointer}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#status{color:var(--mut);font-size:14px}
+.view{position:relative;width:100%;background:var(--sup);border-radius:18px;overflow:hidden;touch-action:pan-y;user-select:none;display:grid;place-items:center;min-height:320px}
+.view .frame{position:relative;max-width:100%;max-height:72vh}
+.view img{display:block;max-width:100%;max-height:72vh;pointer-events:none}
+.view img.after{position:absolute;inset:0;width:100%;height:100%;clip-path:inset(0 0 0 var(--p,50%))}
+.handle{position:absolute;top:0;bottom:0;left:var(--p,50%);width:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.25);transform:translateX(-1px)}
+.handle::after{content:"";position:absolute;top:50%;left:50%;width:34px;height:34px;margin:-17px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.tag{position:absolute;top:10px;padding:2px 10px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-size:13px}
+.tag.l{left:10px}.tag.r{right:10px}
+.empty{padding:48px 20px;text-align:center;color:var(--mut)}
+.empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
+.thumbs{display:flex;gap:10px;overflow-x:auto;padding:12px 0 4px;scroll-snap-type:x mandatory}
+.thumb{flex:none;width:72px;scroll-snap-align:start;border:2px solid transparent;border-radius:12px;padding:0;background:none;cursor:pointer;position:relative}
+.thumb img{width:100%;height:72px;object-fit:cover;border-radius:10px;display:block}
+.thumb.on{border-color:var(--acc)}
+.thumb i{position:absolute;bottom:4px;left:4px;right:4px;font-style:normal;font-size:11px;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;text-align:center}
+.panel{margin-top:22px;border:1px solid var(--line);border-radius:18px;padding:6px 18px 16px;background:var(--card)}
+.panel h2{font-size:17px;margin:14px 0 4px}
+.grp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:2px 28px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;align-items:center;gap:10px;min-height:44px}
+.row label{font-size:15px}
+.row output{text-align:right;font-variant-numeric:tabular-nums;color:var(--mut)}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+.note{font-size:13px;color:var(--mut);margin:12px 0 0}
+@media (prefers-reduced-motion:no-preference){.view img.after,.handle{transition:clip-path .05s,left .05s}}
+</style>
+</head>
+<body>
+<main>
+<h1>얼굴 보정 프리셋</h1>
+<p class="sub">사진을 넣으면 얼굴을 찾아 캡컷에서 쓰던 리터치 값 그대로 보정해요. 사진은 이 기기 밖으로 나가지 않아요.</p>
+<div class="bar">
+  <label class="btn pri" for="pick">사진 고르기</label>
+  <input id="pick" type="file" accept="image/*" multiple hidden>
+  <button class="btn" id="save" disabled>이 사진 저장</button>
+  <button class="btn" id="saveAll" disabled>전부 저장</button>
+  <span id="status">얼굴 인식 모델 불러오는 중…</span>
+</div>
+<div class="view" id="view">
+  <div class="empty" id="empty"><b>사진을 골라 주세요</b>여러 장을 한 번에 골라도 돼요. 손잡이를 좌우로 밀면 전후를 비교할 수 있어요.</div>
+</div>
+<div class="thumbs" id="thumbs"></div>
+<section class="panel">
+  <div id="ctrls"></div>
+  <div class="bar" style="margin:16px 0 0">
+    <button class="btn" id="reset">캡컷 값으로 되돌리기</button>
+  </div>
+  <p class="note">기본값은 캡컷 프로젝트 클립에서 읽은 값이에요: 주름 제거 97, 스마트 피부 31, 미백 10, 슬림 22, 눈 크기 14, 밝은 눈 36. 바꾼 값은 이 브라우저에 기억돼요.</p>
+</section>
+</main>
+<script type="module">
+import {FaceLandmarker} from "./lib/vision_bundle.mjs";
+{
+const DEF={wrinkle:97,smart:31,white:10,fold:0,slim:22,eye:14,bright:36};
+const GROUPS=[["피부",[["wrinkle","주름 제거"],["fold","팔자 추가"],["smart","스마트 피부"],["white","미백"]]],["얼굴·눈",[["slim","슬림"],["eye","눈 크기"],["bright","밝은 눈"]]]];
+let P={...DEF};
+try{Object.assign(P,JSON.parse(localStorage.getItem("retouchP")||"{}"))}catch(e){}
+const $=id=>document.getElementById(id);
+const items=[];let sel=-1,lm=null,busy=false,queued=false,dl=null;
+const statusEl=$("status");
+const say=t=>statusEl.textContent=t;
+
+// controls
+$("ctrls").innerHTML=GROUPS.map(([g,rs])=>`<h2>${g}</h2><div class="grp">${rs.map(([k,n])=>`<div class="row"><label for="s_${k}">${n}</label><input type="range" id="s_${k}" min="0" max="100" value="${P[k]}"><output id="o_${k}">${P[k]}</output></div>`).join("")}</div>`).join("");
+let tmr;
+for(const k in DEF){const s=$("s_"+k);s.addEventListener("input",()=>{P[k]=+s.value;$("o_"+k).textContent=s.value;try{localStorage.setItem("retouchP",JSON.stringify(P))}catch(e){};clearTimeout(tmr);tmr=setTimeout(reprocessAll,350)})}
+$("reset").onclick=()=>{P={...DEF};for(const k in DEF){$("s_"+k).value=P[k];$("o_"+k).textContent=P[k]};try{localStorage.removeItem("retouchP")}catch(e){};reprocessAll()};
+
+// landmark indices
+const OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+const EYE_L=[33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246],EYE_R=[263,249,390,373,374,380,381,382,362,398,384,385,386,387,388,466];
+const BROW_L=[70,63,105,66,107,55,65,52,53,46],BROW_R=[300,293,334,296,336,285,295,282,283,276];
+const LIPS=[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185];
+const FOLD_L=[129,203,206,216,212],FOLD_R=[358,423,426,436,432];
+const LID_L=[33,7,163,144,145,153,154,155,133],LID_R=[263,249,390,373,374,380,381,382,362],CHIN=[152,148,377,176,400];
+const NOSE=[168,122,174,198,209,129,98,97,2,326,327,358,429,420,399,351];
+const MOUTH_L=[61,57,43,202,210],MOUTH_R=[291,287,273,422,430];
+const JAW_L=[132,58,172,136,150,149,176],JAW_R=[361,288,397,365,379,378,400];
+
+async function init(){
+  try{
+    const base=new URL("./",location.href).href;
+    const b64=(await (await fetch(base+"face_model.b64.txt")).text()).trim();
+    const model=Uint8Array.from(atob(b64),ch=>ch.charCodeAt(0));
+    lm=await FaceLandmarker.createFromOptions({wasmLoaderPath:base+"wasm/vision_wasm_internal.js",wasmBinaryPath:base+"wasm/vision_wasm_internal.wasm"},
+      {baseOptions:{modelAssetBuffer:model,delegate:"CPU"},runningMode:"IMAGE",numFaces:6,minFaceDetectionConfidence:.4,minFacePresenceConfidence:.4});
+    say(items.length?"":"준비됐어요");
+    reprocessAll();
+  }catch(e){say("얼굴 인식 모델을 불러오지 못했어요: "+(e&&e.message||e))}
+}
+init();
+if("serviceWorker" in navigator&&!window.claude)navigator.serviceWorker.register("sw.js").catch(()=>{});
+(async()=>{try{if(window.claude&&claude.use){dl=await claude.use("downloads")}}catch(e){dl=null}})();
+
+$("pick").addEventListener("change",e=>{
+  const fs=[...e.target.files];e.target.value="";
+  for(const f of fs)items.push({file:f,name:f.name.replace(/\.[^.]+$/,""),before:URL.createObjectURL(f),after:null,blob:null,faces:null,state:"대기",ver:-1});
+  if(sel<0&&items.length)sel=0;
+  renderThumbs();renderView();reprocessAll();
+});
+
+let ver=0;
+function reprocessAll(){ver++;if(!lm)return;if(busy){queued=true;return}run()}
+async function run(){
+  busy=true;
+  const order=[sel,...items.keys()].filter((v,i,a)=>v>=0&&a.indexOf(v)===i);
+  for(const i of order){
+    const it=items[i];if(!it||it.ver===ver)continue;
+    if(queued)break;
+    it.state="보정 중";renderThumbs();say(`보정 중… (${i+1}/${items.length})`);
+    await new Promise(r=>setTimeout(r,20));
+    try{await processItem(it)}catch(e){it.state="실패";console.error(e)}
+    it.ver=ver;renderThumbs();if(i===sel)renderView();
+  }
+  busy=false;
+  if(queued){queued=false;return run()}
+  const nf=items.filter(i=>i.state==="얼굴 없음").length;
+  say(items.length?`완료 ${items.length}장${nf?` · 얼굴을 못 찾은 사진 ${nf}장`:""}`:"준비됐어요");
+  $("save").disabled=!(items[sel]&&items[sel].blob&&dl);$("saveAll").disabled=!(items.some(i=>i.blob)&&dl);
+}
+
+const MAXS=3200;
+async function decode(file){
+  let bmp;
+  try{bmp=await createImageBitmap(file,{imageOrientation:"from-image"})}
+  catch(e){const img=new Image();img.src=URL.createObjectURL(file);await img.decode();bmp=img}
+  const w0=bmp.width,h0=bmp.height,s=Math.min(1,MAXS/Math.max(w0,h0));
+  const c=document.createElement("canvas");c.width=Math.round(w0*s);c.height=Math.round(h0*s);
+  c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);return c;
+}
+async function processItem(it){
+  let c;
+  try{c=await decode(it.file)}catch(e){it.state="열 수 없음";return}
+  if(!it.faces){const r=lm.detect(c);it.faces=(r.faceLandmarks||[]).map(f=>f.map(p=>[p.x,p.y]))}
+  const ctx=c.getContext("2d",{willReadFrequently:true});
+  if(it.faces.length){
+    const id=ctx.getImageData(0,0,c.width,c.height);
+    for(const f of it.faces)retouch(id,f.map(p=>[p[0]*c.width,p[1]*c.height]));
+    ctx.putImageData(id,0,0);it.state="완료";
+  }else it.state="얼굴 없음";
+  it.blob=await new Promise(r=>c.toBlob(r,"image/jpeg",.95));
+  if(it.after)URL.revokeObjectURL(it.after);it.after=URL.createObjectURL(it.blob);
+}
+
+// ---- image math ----
+function blur(src,w,h,r){
+  r=Math.round(r);const a=src.slice();if(r<1)return a;const b=new Float32Array(w*h),iw=1/(2*r+1);
+  for(let it=0;it<3;it++){
+    for(let y=0;y<h;y++){const o=y*w;let s=0;for(let k=-r;k<=r;k++)s+=a[o+Math.min(w-1,Math.max(0,k))];
+      for(let x=0;x<w;x++){b[o+x]=s*iw;s+=a[o+Math.min(x+r+1,w-1)]-a[o+Math.max(x-r,0)]}}
+    for(let x=0;x<w;x++){let s=0;for(let k=-r;k<=r;k++)s+=b[Math.min(h-1,Math.max(0,k))*w+x];
+      for(let y=0;y<h;y++){a[y*w+x]=s*iw;s+=b[Math.min(y+r+1,h-1)*w+x]-b[Math.max(y-r,0)*w+x]}}
+  }
+  return a;
+}
+const mc=document.createElement("canvas"),mx=mc.getContext("2d",{willReadFrequently:true});
+function mask(w,h,draw,r){
+  mc.width=w;mc.height=h;mx.clearRect(0,0,w,h);mx.fillStyle=mx.strokeStyle="#fff";mx.lineJoin=mx.lineCap="round";
+  draw(mx);const d=mx.getImageData(0,0,w,h).data,m=new Float32Array(w*h);
+  for(let i=0;i<m.length;i++)m[i]=d[i*4+3]/255;return blur(m,w,h,r);
+}
+function path(x,pts,close=true){x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));if(close)x.closePath()}
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+
+// 보정 계수: 캡컷 전후 사진과 비교해 맞춘 값
+const K={r1:.004,r2:.02,r3:.05,sW:.565,Tb:3,Tk:.53,pos:.1,kfS:.7,kfW:.05,kfMin:.25,foldW:.25,lift:1.85,wh:.12,sat:-.025,
+  eyeBag:.6,eyeBagW:.09,eyeS:.2,eyeR:1.1,bright:.4,brightL:.01,slimK:.06,slimR:.345,chinUp:.0525,lipExp:.006,mouthS:.15,mouthW:1,mouthLift:1.1,mouthFill:.9,foldFill:.8,mouthBlend:.75,foldBlend:.4,mouthBR:.035,mouthR:.06,mouthFine:.5,noseKeep:.125,mouthGuard:.4};
+function retouch(img,L){
+  const W=img.width,H=img.height,D=img.data;
+  const ov=OVAL.map(i=>L[i]);
+  let x0=Math.min(...ov.map(p=>p[0])),x1=Math.max(...ov.map(p=>p[0])),y0=Math.min(...ov.map(p=>p[1])),y1=Math.max(...ov.map(p=>p[1]));
+  const fw=x1-x0;if(fw<24)return;const pad=fw*.35;
+  x0=Math.max(0,Math.floor(x0-pad));y0=Math.max(0,Math.floor(y0-pad));x1=Math.min(W,Math.ceil(x1+pad));y1=Math.min(H,Math.ceil(y1+pad));
+  const w=x1-x0,h=y1-y0,n=w*h,loc=i=>[L[i][0]-x0,L[i][1]-y0],pts=a=>a.map(loc);
+  const R=new Float32Array(n),G=new Float32Array(n),B=new Float32Array(n),Y=new Float32Array(n);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const j=y*w+x,k=((y+y0)*W+x+x0)*4;R[j]=D[k];G[j]=D[k+1];B[j]=D[k+2];Y[j]=.299*D[k]+.587*D[k+1]+.114*D[k+2]}
+  const skin=mask(w,h,x=>{path(x,pts(OVAL));x.fill();x.globalCompositeOperation="destination-out";
+    x.lineWidth=fw*.035;for(const e of[EYE_L,EYE_R]){path(x,pts(e));x.fill();x.stroke()}
+    x.lineWidth=fw*.045;for(const e of[BROW_L,BROW_R]){path(x,pts(e));x.fill();x.stroke()}
+    x.lineWidth=fw*K.lipExp;path(x,pts(LIPS));x.fill();x.stroke();x.globalCompositeOperation="source-over"},fw*.012);
+  const fold=mask(w,h,x=>{x.lineWidth=fw*.085;for(const f of[FOLD_L,FOLD_R]){path(x,pts(f),false);x.stroke()}},fw*.025);
+  const mth=mask(w,h,x=>{x.lineWidth=fw*.095;for(const f of[MOUTH_L,MOUTH_R]){path(x,pts(f),false);x.stroke()};x.lineWidth=fw*.08;for(const f of[[206,216,61],[426,436,291]]){path(x,pts(f),false);x.stroke()}},fw*.025);
+  const nose=K.noseKeep>0?mask(w,h,x=>{path(x,pts(NOSE));x.fill()},fw*.03):null;
+  const bag=K.eyeBag>0?mask(w,h,x=>{x.lineWidth=fw*K.eyeBagW;for(const e of[LID_L,LID_R]){path(x,pts(e).map(p=>[p[0],p[1]+fw*.05]),false);x.stroke()}},fw*.03):null;
+  const eyeM=mask(w,h,x=>{for(const e of[EYE_L,EYE_R]){path(x,pts(e));x.fill()}},Math.max(1,fw*.005));
+  const r1=Math.max(1,fw*K.r1),r2=Math.max(2,fw*K.r2);
+  const R1=blur(R,w,h,r1),G1=blur(G,w,h,r1),B1=blur(B,w,h,r1),R2=blur(R,w,h,r2),G2=blur(G,w,h,r2),B2=blur(B,w,h,r2);
+  const Y3=blur(Y,w,h,fw*K.r3),Y2=blur(Y,w,h,r2);
+  // 입가: 입술을 뺀 피부만으로 주변 밝기를 구해 주름 그늘을 그 밝기까지 채움
+  const SY=new Float32Array(n);for(let i=0;i<n;i++)SY[i]=Y[i]*skin[i];
+  const Sb=blur(skin,w,h,fw*K.mouthR),SYb=blur(SY,w,h,fw*K.mouthR);
+  const rb=fw*K.mouthBR,Sc=blur(skin,w,h,rb),mk=c=>{const t=new Float32Array(n);for(let i=0;i<n;i++)t[i]=c[i]*skin[i];const o=blur(t,w,h,rb);for(let i=0;i<n;i++)o[i]/=Math.max(.05,Sc[i]);return o};
+  const SR=mk(R),SG=mk(G),SB=mk(B);
+  const wr=P.wrinkle/100,sW=wr*K.sW,T=K.Tb+K.Tk*P.wrinkle,kf=Math.max(K.kfMin,1-K.kfS*P.smart/100-K.kfW*wr);
+  const foldS=Math.min(1,wr*K.foldW+P.fold/100),wh=1+P.white/100*K.wh,bE=P.bright/100;
+  const oR=new Float32Array(n),oG=new Float32Array(n),oB=new Float32Array(n);
+  for(let i=0;i<n;i++){
+    let r=R[i],g=G[i],b=B[i];const m=skin[i];
+    if(m>.002){
+      const my=.299*(R1[i]-R2[i])+.587*(G1[i]-G2[i])+.114*(B1[i]-B2[i]);
+      let a=sW*Math.exp(-(my*my)/(2*T*T));if(my>0)a*=K.pos;if(nose)a*=1-nose[i]*K.noseKeep;
+      const fm=Math.min(1,fold[i]*foldS*m),mf=Math.min(1,mth[i]*m*wr*K.mouthW);a=a+(1-a)*Math.max(fm,mf);
+      const lift=Math.min(fm*K.lift+mf*K.mouthLift,K.lift)*Math.max(0,Y3[i]-Y2[i]);const kfi=kf*(1-mf*K.mouthFine);
+      const gn=wh*(1+(bag?bag[i]*K.eyeBag*.03:0));
+      let qr=(R2[i]+(R1[i]-R2[i])*(1-a)+(r-R1[i])*kfi+lift)*gn,qg=(G2[i]+(G1[i]-G2[i])*(1-a)+(g-G1[i])*kfi+lift)*gn,qb=(B2[i]+(B1[i]-B2[i])*(1-a)+(b-B1[i])*kfi+lift)*gn;
+      const fd=Math.min(1,fold[i]*m*wr),bl=Math.min(1,Math.max(mf*K.mouthBlend,fd*K.foldBlend)*Math.min(1,Sc[i]*1.5));if(bl>.002){qr+=bl*(SR[i]*gn-qr);qg+=bl*(SG[i]*gn-qg);qb+=bl*(SB[i]*gn-qb)}
+      const ff=Math.max(mf*K.mouthFill,fd*K.foldFill);if(ff>.002){const qy=.299*qr+.587*qg+.114*qb,ref=SYb[i]/Math.max(.05,Sb[i]),f=ff*Math.max(0,ref-qy);if(f>0){const k=1+f/Math.max(1,qy);qr*=k;qg*=k;qb*=k}}
+      if(K.sat){const qy=.299*qr+.587*qg+.114*qb,s=1+K.sat;qr=qy+(qr-qy)*s;qg=qy+(qg-qy)*s;qb=qy+(qb-qy)*s}
+      r+=m*(qr-r);g+=m*(qg-g);b+=m*(qb-b);
+    }
+    const e=eyeM[i]*bE;
+    if(e>.002){r+=e*((R[i]-R1[i])*K.bright+(255-r)*K.brightL);g+=e*((G[i]-G1[i])*K.bright+(255-g)*K.brightL);b+=e*((B[i]-B1[i])*K.bright+(255-b)*K.brightL)}
+    oR[i]=r;oG[i]=g;oB[i]=b;
+  }
+  // 형태: 눈 키우기 + 턱 슬림 + 턱끝 올리기 (역방향 매핑)
+  const eyes=[[EYE_L,33,133],[EYE_R,263,362]].map(([c,a,b])=>{const p=pts(c);return{c:[p.reduce((s,q)=>s+q[0],0)/p.length,p.reduce((s,q)=>s+q[1],0)/p.length],R:dist(L[a],L[b])*K.eyeR}});
+  const es=P.eye/100*K.eyeS,cx=(L[234][0]+L[454][0])/2-x0,kS=P.slim/100*K.slimK,RS=fw*K.slimR,cu=P.slim/100*K.chinUp*fw;
+  const ctr=[...JAW_L,...JAW_R].map(i=>{const p=loc(i);return[p[0],p[1],(cx-p[0])*kS,0]});
+  if(cu)for(const i of CHIN)ctr.push([loc(i)[0],loc(i)[1],0,-cu]);
+  const mc=[(L[61][0]+L[291][0])/2-x0,(L[13][1]+L[14][1])/2-y0],mR=dist(L[61],L[291])*.75*K.mouthGuard;
+  const warp=es>0||kS>0||cu;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const j=y*w+x,k=((y+y0)*W+x+x0)*4;
+    let sx=x,sy=y;
+    if(warp){
+      if(es>0)for(const e of eyes){const dx=sx-e.c[0],dy=sy-e.c[1],d2=dx*dx+dy*dy,R2e=e.R*e.R;if(d2<R2e){const f=1-es*(1-d2/R2e);sx=e.c[0]+dx*f;sy=e.c[1]+dy*f}}
+      if(kS>0||cu){let sw=0,dx=0,dy=0;for(const c of ctr){const ddx=sx-c[0],ddy=sy-c[1],d2=ddx*ddx+ddy*ddy;if(d2<RS*RS){const t=1-d2/(RS*RS),wt=t*t;sw+=wt;dx+=wt*c[2];dy+=wt*c[3]}}if(sw>0){let gd=1;if(mR>0){const q=Math.hypot(sx-mc[0],sy-mc[1])/mR;if(q<1.6)gd=q<1?0:(q-1)/.6}sx-=gd*dx/Math.max(1,sw);sy-=dy/Math.max(1,sw)}}
+    }
+    if(sx===x&&sy===y){D[k]=oR[j];D[k+1]=oG[j];D[k+2]=oB[j];continue}
+    sx=Math.min(w-1.001,Math.max(0,sx));sy=Math.min(h-1.001,Math.max(0,sy));
+    const ix=sx|0,iy=sy|0,fx=sx-ix,fy=sy-iy,a=iy*w+ix,b=a+1,c=a+w,d=c+1;
+    const s=(A)=>(A[a]*(1-fx)+A[b]*fx)*(1-fy)+(A[c]*(1-fx)+A[d]*fx)*fy;
+    D[k]=s(oR);D[k+1]=s(oG);D[k+2]=s(oB);
+  }
+}
+
+// ---- view ----
+function renderThumbs(){
+  $("thumbs").innerHTML=items.map((it,i)=>`<button class="thumb${i===sel?" on":""}" data-i="${i}" aria-label="사진 ${i+1}"><img src="${it.before}" alt=""><i>${it.state}</i></button>`).join("");
+}
+$("thumbs").addEventListener("click",e=>{const b=e.target.closest(".thumb");if(!b)return;sel=+b.dataset.i;renderThumbs();renderView();if(items[sel].ver!==ver)reprocessAll();$("save").disabled=!(items[sel].blob&&dl)});
+let pos=50;
+function renderView(){
+  const it=items[sel],v=$("view");
+  if(!it){v.innerHTML=$("empty")?v.innerHTML:"";return}
+  v.innerHTML=`<div class="frame" style="--p:${pos}%"><img class="before" src="${it.before}" alt="원본">${it.after?`<img class="after" src="${it.after}" alt="보정본">`:""}<div class="handle"></div><span class="tag l">전</span><span class="tag r">${it.after?"후":it.state}</span></div>`;
+}
+const view=$("view");let drag=false;
+const setPos=e=>{const f=view.querySelector(".frame");if(!f)return;const r=f.getBoundingClientRect();pos=Math.min(100,Math.max(0,(e.clientX-r.left)/r.width*100));f.style.setProperty("--p",pos+"%")};
+view.addEventListener("pointerdown",e=>{drag=true;view.setPointerCapture(e.pointerId);setPos(e)});
+view.addEventListener("pointermove",e=>{if(drag)setPos(e)});
+view.addEventListener("pointerup",()=>drag=false);view.addEventListener("pointercancel",()=>drag=false);
+
+function dlLink(it){const u=URL.createObjectURL(it.blob),a=document.createElement("a");a.href=u;a.download=it.name+"_보정.jpg";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);return true}
+async function saveOne(it){
+  if(!it.blob)return false;
+  if(!dl)return dlLink(it);
+  try{await dl.save({filename:it.name+"_보정.jpg",data:it.blob});return true}
+  catch(e){say(e&&e.code==="declined"?"저장을 취소했어요":"저장하지 못했어요: "+(e&&(e.message||e.code)));return false}
+}
+$("save").onclick=async()=>{const it=items[sel];if(it&&await saveOne(it))say("저장했어요")};
+$("saveAll").onclick=async()=>{
+  if(!dl){const done=items.filter(it=>it.blob);if(!done.length)return;
+    const files=done.map(it=>new File([it.blob],it.name+"_보정.jpg",{type:"image/jpeg"}));
+    if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files});say(files.length+"장을 보냈어요");return}catch(e){if(e&&e.name==="AbortError")return}}
+    for(const it of done){dlLink(it);await new Promise(r=>setTimeout(r,400))}say(done.length+"장 저장했어요");return}let c=0;for(const it of items){if(it.blob&&await saveOne(it))c++;else if(it.blob)break}if(c)say(`${c}장 저장했어요`)};
+}
+</script>
+</body>
+</html>
