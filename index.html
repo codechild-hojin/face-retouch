@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE: 조용하고 다정한 뷰티 도구, 군더더기 없이
-   IDEA: 화장대 거울 — 사진이 거울처럼 가운데, 손잡이로 전후를 가른다
+   IDEA: 화장대 거울 — 사진이 거울처럼 가운데, 누르고 있으면 원본을 비춘다
    PICTURE: 전/후 비교 뷰어 자체가 그림
    COLOUR and TYPE: 흰 바탕, 진한 잉크, 장미색 포인트, 연분홍 보조 / IBM Plex Sans KR
    LAYOUT: 위에 사진 고르기, 가운데 큰 비교 뷰어, 아래 썸네일과 강도 조절 */
@@ -34,11 +34,14 @@ h1{font-size:clamp(24px,5vw,34px);line-height:1.1;margin:0 0 4px;font-weight:600
 .view{position:relative;width:100%;background:var(--sup);border-radius:18px;overflow:hidden;touch-action:pan-y;user-select:none;display:grid;place-items:center;min-height:320px}
 .view .frame{position:relative;max-width:100%;max-height:72vh}
 .view img{display:block;max-width:100%;max-height:72vh;pointer-events:none}
-.view img.after{position:absolute;inset:0;width:100%;height:100%;clip-path:inset(0 0 0 var(--p,50%))}
-.handle{position:absolute;top:0;bottom:0;left:var(--p,50%);width:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.25);transform:translateX(-1px)}
-.handle::after{content:"";position:absolute;top:50%;left:50%;width:34px;height:34px;margin:-17px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.view img.after{position:absolute;inset:0;width:100%;height:100%;transition:opacity .08s}
+.view .frame.orig img.after{opacity:0}
+.view .frame{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-y;cursor:pointer}
+.view .frame img{-webkit-user-drag:none;pointer-events:none}
 .tag{position:absolute;top:10px;padding:2px 10px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-size:13px}
 .tag.l{left:10px}.tag.r{right:10px}
+.hold{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);padding:4px 12px;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;font-size:13px;white-space:nowrap}
+.frame.orig .hold{opacity:0}
 .empty{padding:48px 20px;text-align:center;color:var(--mut)}
 .empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
 .thumbs{display:flex;gap:10px;overflow-x:auto;padding:12px 0 4px;scroll-snap-type:x mandatory}
@@ -54,7 +57,7 @@ h1{font-size:clamp(24px,5vw,34px);line-height:1.1;margin:0 0 4px;font-weight:600
 .row output{text-align:right;font-variant-numeric:tabular-nums;color:var(--mut)}
 input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 .note{font-size:13px;color:var(--mut);margin:12px 0 0}
-@media (prefers-reduced-motion:no-preference){.view img.after,.handle{transition:clip-path .05s,left .05s}}
+@media (prefers-reduced-motion:no-preference){}
 </style>
 </head>
 <body>
@@ -69,7 +72,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
   <span id="status">얼굴 인식 모델 불러오는 중…</span>
 </div>
 <div class="view" id="view">
-  <div class="empty" id="empty"><b>사진을 골라 주세요</b>여러 장을 한 번에 골라도 돼요. 손잡이를 좌우로 밀면 전후를 비교할 수 있어요.</div>
+  <div class="empty" id="empty"><b>사진을 골라 주세요</b>여러 장을 한 번에 골라도 돼요. 사진을 누르고 있으면 원본을 볼 수 있어요.</div>
 </div>
 <div class="thumbs" id="thumbs"></div>
 <section class="panel">
@@ -148,7 +151,7 @@ async function run(){
   if(queued){queued=false;return run()}
   const nf=items.filter(i=>i.state==="얼굴 없음").length;
   say(items.length?`완료 ${items.length}장${nf?` · 얼굴을 못 찾은 사진 ${nf}장`:""}`:"준비됐어요");
-  $("save").disabled=!(items[sel]&&items[sel].blob&&dl);$("saveAll").disabled=!(items.some(i=>i.blob)&&dl);
+  $("save").disabled=!(items[sel]&&items[sel].blob&&canSave());$("saveAll").disabled=!(items.some(i=>i.blob)&&canSave());
 }
 
 const MAXS=3200;
@@ -160,10 +163,34 @@ async function decode(file){
   const c=document.createElement("canvas");c.width=Math.round(w0*s);c.height=Math.round(h0*s);
   c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);return c;
 }
+// 멀리서 찍어 얼굴이 작으면: 사진을 겹치는 조각으로 나눠 확대해서 다시 찾기
+function detectFaces(c){
+  const W=c.width,H=c.height;let r=lm.detect(c);let faces=(r.faceLandmarks||[]).map(f=>f.map(p=>[p.x,p.y]));
+  if(faces.length)return faces;
+  const t=document.createElement("canvas"),tx=t.getContext("2d");
+  const ctr=f=>{let x=0,y=0;for(const p of f){x+=p[0];y+=p[1]}return[x/f.length,y/f.length]};
+  for(const n of[2,3,4,6]){
+    const tw=Math.min(W,W/n*1.5),th=Math.min(H,H/n*1.5),sz=Math.max(tw,th),k=Math.min(1,1280/sz);
+    t.width=Math.round(tw*k);t.height=Math.round(th*k);
+    for(let iy=0;iy<n;iy++)for(let ix=0;ix<n;ix++){
+      const sx=n>1?(W-tw)*ix/(n-1):0,sy=n>1?(H-th)*iy/(n-1):0;
+      tx.drawImage(c,sx,sy,tw,th,0,0,t.width,t.height);
+      for(const f of (lm.detect(t).faceLandmarks||[])){
+        const g=f.map(p=>[(sx+p.x*tw)/W,(sy+p.y*th)/H]),m=ctr(g);
+        // 조각 가장자리에 걸린 얼굴은 버리고(다른 조각에서 온전히 잡힘), 이미 찾은 얼굴과 겹치면 건너뜀
+        const lx=(m[0]*W-sx)/tw,ly=(m[1]*H-sy)/th;if(n>1&&(lx<.12||lx>.88||ly<.12||ly>.88)&&faces.length)continue;
+        if(faces.some(h=>{const q=ctr(h);return Math.hypot((q[0]-m[0])*W,(q[1]-m[1])*H)<Math.min(W,H)*.05}))continue;
+        faces.push(g)}
+    }
+    if(faces.length)break;
+  }
+  return faces;
+}
 async function processItem(it){
   let c;
   try{c=await decode(it.file)}catch(e){it.state="열 수 없음";return}
-  if(!it.faces){const r=lm.detect(c);it.faces=(r.faceLandmarks||[]).map(f=>f.map(p=>[p.x,p.y]))}
+  if(!it.sdr){const b=await new Promise(r=>c.toBlob(r,"image/jpeg",.92));if(b){URL.revokeObjectURL(it.before);it.before=URL.createObjectURL(b);it.sdr=true}}
+  if(!it.faces)it.faces=detectFaces(c);
   const ctx=c.getContext("2d",{willReadFrequently:true});
   if(it.faces.length){
     const id=ctx.getImageData(0,0,c.width,c.height);
@@ -269,31 +296,36 @@ function retouch(img,L){
 function renderThumbs(){
   $("thumbs").innerHTML=items.map((it,i)=>`<button class="thumb${i===sel?" on":""}" data-i="${i}" aria-label="사진 ${i+1}"><img src="${it.before}" alt=""><i>${it.state}</i></button>`).join("");
 }
-$("thumbs").addEventListener("click",e=>{const b=e.target.closest(".thumb");if(!b)return;sel=+b.dataset.i;renderThumbs();renderView();if(items[sel].ver!==ver)reprocessAll();$("save").disabled=!(items[sel].blob&&dl)});
+$("thumbs").addEventListener("click",e=>{const b=e.target.closest(".thumb");if(!b)return;sel=+b.dataset.i;renderThumbs();renderView();if(items[sel].ver!==ver)reprocessAll();$("save").disabled=!(items[sel].blob&&canSave())});
 let pos=50;
 function renderView(){
   const it=items[sel],v=$("view");
   if(!it){v.innerHTML=$("empty")?v.innerHTML:"";return}
-  v.innerHTML=`<div class="frame" style="--p:${pos}%"><img class="before" src="${it.before}" alt="원본">${it.after?`<img class="after" src="${it.after}" alt="보정본">`:""}<div class="handle"></div><span class="tag l">전</span><span class="tag r">${it.after?"후":it.state}</span></div>`;
+  v.innerHTML=`<div class="frame"><img class="before" src="${it.before}" alt="원본">${it.after?`<img class="after" src="${it.after}" alt="보정본">`:""}<span class="tag l">${it.after?"보정 후":it.state}</span>${it.after?`<span class="hold">누르고 있으면 원본</span>`:""}</div>`;
 }
 const view=$("view");let drag=false;
-const setPos=e=>{const f=view.querySelector(".frame");if(!f)return;const r=f.getBoundingClientRect();pos=Math.min(100,Math.max(0,(e.clientX-r.left)/r.width*100));f.style.setProperty("--p",pos+"%")};
-view.addEventListener("pointerdown",e=>{drag=true;view.setPointerCapture(e.pointerId);setPos(e)});
-view.addEventListener("pointermove",e=>{if(drag)setPos(e)});
-view.addEventListener("pointerup",()=>drag=false);view.addEventListener("pointercancel",()=>drag=false);
+// 누르고 있는 동안 원본, 떼면 보정본
+const showOrig=on=>{const f=view.querySelector(".frame");if(!f)return;f.classList.toggle("orig",on);const t=f.querySelector(".tag.l");if(t&&items[sel]&&items[sel].after)t.textContent=on?"원본":"보정 후"};
+view.addEventListener("pointerdown",e=>{if(e.target.closest(".frame")){drag=true;showOrig(true)}});
+for(const ev of["pointerup","pointercancel","pointerleave"])view.addEventListener(ev,()=>{if(drag){drag=false;showOrig(false)}});
+view.addEventListener("contextmenu",e=>{if(e.target.closest(".frame"))e.preventDefault()});
 
 function dlLink(it){const u=URL.createObjectURL(it.blob),a=document.createElement("a");a.href=u;a.download=it.name+"_보정.jpg";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);return true}
+const mobile=matchMedia("(pointer:coarse)").matches;
+function canSave(){return !!dl||!window.claude}
+async function shareFiles(list){const files=list.map(it=>new File([it.blob],it.name+"_보정.jpg",{type:"image/jpeg"}));
+  if(!(mobile&&navigator.canShare&&navigator.canShare({files})))return null;
+  try{await navigator.share({files});return true}catch(e){return e&&e.name==="AbortError"?false:null}}
 async function saveOne(it){
   if(!it.blob)return false;
-  if(!dl)return dlLink(it);
+  if(!dl){const r=await shareFiles([it]);if(r!==null)return r;return dlLink(it)}
   try{await dl.save({filename:it.name+"_보정.jpg",data:it.blob});return true}
   catch(e){say(e&&e.code==="declined"?"저장을 취소했어요":"저장하지 못했어요: "+(e&&(e.message||e.code)));return false}
 }
-$("save").onclick=async()=>{const it=items[sel];if(it&&await saveOne(it))say("저장했어요")};
+$("save").onclick=async()=>{const it=items[sel];if(it&&await saveOne(it))say(mobile&&!dl?"공유 창에서 '이미지 저장'을 누르면 사진 앱에 저장돼요":"저장했어요")};
 $("saveAll").onclick=async()=>{
   if(!dl){const done=items.filter(it=>it.blob);if(!done.length)return;
-    const files=done.map(it=>new File([it.blob],it.name+"_보정.jpg",{type:"image/jpeg"}));
-    if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files});say(files.length+"장을 보냈어요");return}catch(e){if(e&&e.name==="AbortError")return}}
+    const r=await shareFiles(done);if(r===false)return;if(r){say(done.length+"장을 보냈어요");return}
     for(const it of done){dlLink(it);await new Promise(r=>setTimeout(r,400))}say(done.length+"장 저장했어요");return}let c=0;for(const it of items){if(it.blob&&await saveOne(it))c++;else if(it.blob)break}if(c)say(`${c}장 저장했어요`)};
 }
 </script>
